@@ -33,13 +33,16 @@
 \usepackage[font=small,labelfont=bf,skip=3pt]{caption}
 \usepackage[colorlinks=true,linkcolor=blue!70!black,urlcolor=blue!70!black,citecolor=blue!70!black]{hyperref}
 
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+
 \setlength{\parindent}{2em}
-\setlength{\parskip}{1.4pt}
-\linespread{1.06}
-\setlength{\intextsep}{5pt}
-\setlength{\textfloatsep}{5pt}
-\titlespacing*{\section}{0pt}{6pt}{2.5pt}
-\titlespacing*{\subsection}{0pt}{4pt}{1.5pt}
+\setlength{\parskip}{1.2pt}
+\linespread{1.05}
+\setlength{\intextsep}{4.5pt}
+\setlength{\textfloatsep}{4.5pt}
+\titlespacing*{\section}{0pt}{5.5pt}{2.2pt}
+\titlespacing*{\subsection}{0pt}{3.5pt}{1.4pt}
 \setlist[itemize]{nosep, leftmargin=1.5em, topsep=1.5pt}
 \setlist[enumerate]{nosep, leftmargin=1.7em, topsep=1.5pt}
 
@@ -109,12 +112,12 @@
     \item \mywork{双塔编码器（Project 1 复用 + Project 4 新增）}：复用 Project 1 完成的 \texttt{image\_encoder.py}（12 层、宽 768、12 头）编码图像 $[B,3,224,224]\!\to\![B,512]$，并在 \texttt{text\_encoder.py} 中实现 12 层因果文本编码器（宽 512、8 头，\texttt{TODO-07}）编码文本 $[B,77]\!\to\![B,512]$；
     \item \mywork{跨模态匹配与目标函数（\texttt{clip.py}）}：实现归一化特征相似度矩阵 \texttt{similarity}（\texttt{TODO-08}）以及双向对称交叉熵损失 \texttt{contrastive\_loss}（\texttt{TODO-09}）；
     \item \mywork{本地图文特征数据库（\texttt{build\_gallery.py}）}：预先编码 10 条本地演示图文对，按一致行序保存至 \texttt{gallery/records.json} 与 \texttt{gallery/features.npz}（图像与文本特征均为 $[10,512]$），查询时无需重复编码候选库；
-    \item \mywork{分数可视化与 Web 检索端（\texttt{score\_chart.py} + \texttt{web\_app.py} + \texttt{web/index.html}）}：沿用 Project 2 的 Matplotlib 绘图方式按数据库行号 \texttt{01--10} 绘制匹配分数柱状图并标红最高项；通过 FastAPI + Uvicorn 提供文搜图、上传图片搜文及 Top-$K$ 卡片展示。
+    \item \mywork{分数可视化与 Web 检索端（\texttt{score\_chart.py} + \texttt{web\_app.py} + \texttt{web/index.html}）}：沿用 Project 2 的 Matplotlib 绘图方式按数据库行号 \texttt{01}–\texttt{10} 绘制匹配分数柱状图并标红最高项；通过 FastAPI + Uvicorn 提供文搜图、上传图片搜文及 Top-$K$ 卡片展示。
 \end{enumerate}
 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=0.98\linewidth]{figs/system_overview.png}
+    \includegraphics[width=0.95\linewidth]{figs/system_overview.png}
     \caption{多模态图文双向检索系统整体架构与张量维度流。\mywork{红色框为本人实现与复用的核心模块}，蓝灰色框为已有脚手架与权重。}
     \label{fig:overview}
 \end{figure}
@@ -124,8 +127,10 @@
 \subsection{核心模型与张量维度流（\texttt{image\_encoder.py}、\texttt{text\_encoder.py}、\texttt{clip.py}）}
 
 \begin{itemize}
-    \item \mywork{复用 Project 1 图像编码器（TODO-01 $\sim$ TODO-06）}：将前期通过全阶段检查的 \texttt{image\_encoder.py} 直接迁入本项目并与 \texttt{helpers.py} 配合使用。由于原实现中 \texttt{MultiHeadAttention.split\_heads} 动态读取 \texttt{self.heads} 与 \texttt{self.head\_dim}，且 \texttt{TransformerBlock.\_\_call\_\_} 已预留 \texttt{causal} 布尔参数，无需修改一行代码即可直接被 8 头因果文本塔复用。图像分支维度流为：$[B,3,224,224]\!\xrightarrow{\text{patchify}}\![B,49,3072]\!\xrightarrow{\text{embed}}\![B,50,768]\!\xrightarrow{12\times\text{Block}}\![B,50,768]\!\xrightarrow{\text{CLS}+\text{proj}}\![B,512]$。
-    \item \mywork{因果文本编码与 EOT 池化（TODO-07，\texttt{text\_encoder.py}）}：词元序列 $[B,77]$ 经词嵌入与位置编码得到 $[B,77,512]$ 后，依次通过 12 层 \texttt{TransformerBlock(x, causal=True)}，利用上三角 $-10^9$ 掩码屏蔽未来位置（与实际权重一致，不使用 padding mask）。经过 \texttt{post\_norm} 后，通过基础循环定位每个样本中首个 \texttt{EOT=49407} 的下标，切片堆叠为 $[B,512]$，再右乘 $[512,512]$ 的 \texttt{text\_projection}（存储布局已为 $[\text{in},\text{out}]$，\textbf{不转置}），最后做 L2 归一化。
+    \item \mywork{复用 Project 1 图像编码器（TODO-01 $\sim$ TODO-06）}：将前期通过全阶段检查的 \texttt{image\_encoder.py} 直接迁入本项目并与 \texttt{helpers.py} 配合使用。由于原实现中 \texttt{MultiHeadAttention.split\_heads} 动态读取 \texttt{self.heads} 与 \texttt{self.head\_dim}，且 \texttt{TransformerBlock.\_\_call\_\_} 已预留 \texttt{causal} 布尔参数，无需修改代码即可直接被 8 头因果文本塔复用。图像分支维度流为：\\
+    \hspace*{1em}$[B,3,224,224] \xrightarrow{\text{patchify}} [B,49,3072] \xrightarrow{\text{embed}} [B,50,768] \xrightarrow{12\times\text{Block}} [B,50,768] \xrightarrow{\text{CLS}+\text{proj}} [B,512]$。
+    \item \mywork{因果文本编码与 EOT 池化（TODO-07，\texttt{text\_encoder.py}）}：词元序列 $[B,77]$ 经词嵌入与位置编码得到 $[B,77,512]$ 后，依次通过 12 层 \texttt{TransformerBlock(x, causal=True)}，利用上三角 $-10^9$ 掩码屏蔽未来位置（与实际权重一致，不使用 padding mask）。经过 \texttt{post\_norm} 后，通过基础循环定位每个样本中首个 \texttt{EOT=49407} 的下标，切片堆叠为 $[B,512]$，再右乘 $[512,512]$ 的 \texttt{text\_projection}（存储布局已为 $[\text{in},\text{out}]$，\textbf{不转置}），最后做 L2 归一化。文本分支维度流为：\\
+    \hspace*{1em}$[B,77] \xrightarrow{\text{embed}} [B,77,512] \xrightarrow{12\times\text{causal}} [B,77,512] \xrightarrow{\text{EOT}+\text{proj}} [B,512]$。
     \item \mywork{相似度矩阵与对称对比损失（TODO-08 \& TODO-09，\texttt{clip.py}）}：\texttt{similarity} 计算单位向量点积 $S = I T^\top \in \mathbb{R}^{N\times M}$。\texttt{contrastive\_loss} 先求配对批次相似度 $[B,B]$，乘以逆温度系数 $s = \exp(\texttt{logit\_scale})$ 得 $\text{logits} = s \cdot S$；随后对 $\text{logits}$（图搜文）与 $\text{logits}^\top$（文搜图）分别做行最大值平移 $z_{ij} = \ell_{ij} - \max_k \ell_{ik}$，按式~\eqref{eq:clip-loss} 计算双方向平均交叉熵并返回 Python 标量：
     \begin{equation}\label{eq:clip-loss}
         \mathcal{L}_{\text{CLIP}} = \frac{1}{2}\left(\mathcal{L}_{I\to T} + \mathcal{L}_{T\to I}\right), \quad
@@ -137,7 +142,7 @@
 
 \begin{itemize}
     \item \mywork{图文特征库（\texttt{build\_gallery.py}）}：对 10 条演示图文对分别调用 \texttt{encode\_image} 与 \texttt{encode\_text}，将元数据（行号、图片路径、完整 \texttt{caption}+\texttt{headline}、原文链接）写入 \texttt{gallery/records.json}，将对应的 \texttt{float32} 特征矩阵（各 $[10,512]$）按同行序写入 \texttt{gallery/features.npz}。
-    \item \mywork{行号分数柱状图（\texttt{score\_chart.py}）}：接收全部 10 行的余弦相似度向量，按固定行号 \texttt{01--10} 绘图；Top-1 标红、其余 Top-$K$ 标蓝、未入选标浅灰，柱顶标注 3 位小数，最终编码为 Base64 PNG 返回前端实时显示。
+    \item \mywork{行号分数柱状图（\texttt{score\_chart.py}）}：接收全部 10 行的余弦相似度向量，按固定行号 \texttt{01}–\texttt{10} 绘图；Top-1 标红、其余 Top-$K$ 标蓝、未入选标浅灰，柱顶标注 3 位小数，最终编码为 Base64 PNG 返回前端实时显示。
     \item \mywork{Web 检索服务（\texttt{web\_app.py} + \texttt{web/index.html}）}：服务启动时一次性将模型与特征库常驻内存，对外提供 \texttt{POST /api/search/text}（文搜图）、\texttt{POST /api/search/image}（上传本地图片图搜文，推理后立即清理临时文件）、\texttt{POST /api/search/image/demo}（一键调用库内演示图）以及 \texttt{POST /api/shutdown}（停止服务）。前端提供双模式切换、快速示例标签、拖拽上传、Top-$K$ 下拉选择、柱状图与排序卡片网格。
 \end{itemize}
 
@@ -145,27 +150,40 @@
 
 \subsection{数值对齐校验与 10/10 案例测试}
 
-运行 \texttt{python3 -B test.py --check} 全部通过。图像与文本特征均与独立教师 FP32 参考在规定容差（$\text{atol}=5\times 10^{-5},\ \text{rtol}=5\times 10^{-4}$）内吻合，对称 CLIP 损失为 $1.292194\times 10^{-5}$（$\texttt{logit\_scale}=4.605170$，$\exp(\texttt{logit\_scale})=100.0$），10 个精选检索案例（5 组文搜图、5 组图搜文）均排第 1，定量结果见表~\ref{tab:metrics}。
+依次运行 \texttt{python3 -B test.py --check} 与 \texttt{python3 -B build\_gallery.py} 完成校验与建库（另可通过 \texttt{--text}、\texttt{--image} 命令行参数直接单次检索）。图像与文本特征均与独立教师 FP32 参考在规定容差（$\text{atol}=5\times 10^{-5},\ \text{rtol}=5\times 10^{-4}$）内吻合，对称 CLIP 损失为 $1.292194\times 10^{-5}$（$\texttt{logit\_scale}=4.605170$，$\exp(\texttt{logit\_scale})=100.0$），10 个精选检索案例均排第 1（注：这 10 条仅用于代码核对，不代表完整数据集准确率），定量结果见表~\ref{tab:metrics}。
 
 \begin{table}[H]
     \centering
     \caption{核心数值对齐误差与 10 组精选案例检索结果统计（\texttt{test.py --check} 全部 \mywork{PASS}）}
     \label{tab:metrics}
     \footnotesize
-    \setlength{\tabcolsep}{4.8pt}
-    \begin{tabular}{@{}llccllcc@{}}
+    \setlength{\tabcolsep}{4.5pt}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc c lccc@{}}
         \toprule
-        \multicolumn{4}{c}{\textbf{(a) 特征参考对齐与损失校验}} & \multicolumn{4}{c}{\textbf{(b) 10 组检索案例 Top-1 / Top-2 余弦相似度}} \\
-        \cmidrule(r){1-4} \cmidrule(l){5-8}
-        \textbf{检查项目} & \textbf{形状} & \textbf{最大 / 平均误差} & \textbf{状态} & \textbf{案例编号} & \textbf{正确行（主题）} & \textbf{Top-1 / Top-2} & \textbf{间隔} \\
+        \multicolumn{9}{c}{\textbf{(a) 特征参考对齐与对称对比损失校验}} \\
         \midrule
-        BPE Tokens & $(10,77)$ & \texttt{0.000e+00}（全等） & PASS & \texttt{T2I-01 / 02} & Row 01 / Row 02 & \texttt{0.7769 / 0.6603} ;\ \texttt{0.7938 / 0.6070} & 0.117 / 0.187 \\
-        \mywork{图像特征} & $(10,512)$ & \mywork{\texttt{2.757e-07} / \texttt{4.140e-08}} & \mywork{PASS} & \texttt{T2I-03 / 04} & Row 03 / Row 04 & \texttt{0.7799 / 0.5833} ;\ \texttt{0.7432 / 0.6370} & 0.197 / 0.106 \\
-        \mywork{文本特征} & $(10,512)$ & \mywork{\texttt{1.937e-07} / \texttt{3.663e-08}} & \mywork{PASS} & \texttt{T2I-05 / I2T-01} & Row 05 / Row 06 & \texttt{0.7797 / 0.5764} ;\ \texttt{0.7936 / 0.5552} & 0.203 / 0.238 \\
-        向量模长 & $(10,)$ & $[1.000000, 1.000000]$ & PASS & \texttt{I2T-02 / 03} & Row 07 / Row 08 & \texttt{0.7899 / 0.6070} ;\ \texttt{0.8119 / 0.5867} & 0.183 / 0.225 \\
-        \mywork{对比损失} & scalar & \mywork{\texttt{1.292194e-05}} & \mywork{PASS} & \texttt{I2T-04 / 05} & Row 09 / Row 10 & \texttt{0.7778 / 0.6239} ;\ \texttt{0.7751 / 0.6789} & 0.154 / 0.096 \\
+        \textbf{检查项目} & \textbf{形状} & \textbf{最大误差} & \textbf{平均误差} & \textbf{状态} & \textbf{检查项目} & \textbf{形状 / 类型} & \textbf{数值结果} & \textbf{状态} \\
+        \midrule
+        BPE Tokens & $(10,77)$ & \texttt{0.000e+00} & \texttt{0.000e+00} & PASS & 向量模长 & $(10,)$ & $[1.000000, 1.000000]$ & PASS \\
+        \mywork{图像特征} & $(10,512)$ & \mywork{\texttt{2.757e-07}} & \mywork{\texttt{4.140e-08}} & \mywork{PASS} & \mywork{对称损失} & Python float & \mywork{\texttt{1.292194e-05}} & \mywork{PASS} \\
+        \mywork{文本特征} & $(10,512)$ & \mywork{\texttt{1.937e-07}} & \mywork{\texttt{3.663e-08}} & \mywork{PASS} & \texttt{exp(scale)} & scalar & \texttt{100.0000} & PASS \\
         \bottomrule
-    \end{tabular}
+    \end{tabular*}
+
+    \vspace{4pt}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llccc llccc@{}}
+        \toprule
+        \multicolumn{5}{c}{\textbf{(b1) 文搜图案例（Text $\to$ Image）}} & \multicolumn{5}{c}{\textbf{(b2) 图搜文案例（Image $\to$ Text）}} \\
+        \cmidrule(r){1-5} \cmidrule(l){6-10}
+        \textbf{案例} & \textbf{正确行} & \textbf{Top-1} & \textbf{Top-2} & \textbf{间隔} & \textbf{案例} & \textbf{正确行} & \textbf{Top-1} & \textbf{Top-2} & \textbf{间隔} \\
+        \midrule
+        \texttt{T2I-01} & Row 01 (Art) & 0.7769 & 0.6603 & 0.1166 & \texttt{I2T-01} & Row 06 (Founders) & 0.7936 & 0.5552 & 0.2384 \\
+        \texttt{T2I-02} & Row 02 (Ice Cream) & 0.7938 & 0.6070 & 0.1868 & \texttt{I2T-02} & Row 07 (Car) & 0.7899 & 0.6070 & 0.1829 \\
+        \texttt{T2I-03} & Row 03 (Lincoln) & 0.7799 & 0.5833 & 0.1966 & \texttt{I2T-03} & Row 08 (Panda) & 0.8119 & 0.5867 & 0.2252 \\
+        \texttt{T2I-04} & Row 04 (Shop) & 0.7432 & 0.6370 & 0.1062 & \texttt{I2T-04} & Row 09 (Sketch) & 0.7778 & 0.6239 & 0.1539 \\
+        \texttt{T2I-05} & Row 05 (Birds) & 0.7797 & 0.5764 & 0.2033 & \texttt{I2T-05} & Row 10 (Van Gogh) & 0.7751 & 0.6789 & 0.0962 \\
+        \bottomrule
+    \end{tabular*}
 \end{table}
 
 \subsection{双向检索分数柱状图与 Web 端实测}
@@ -192,7 +210,7 @@
     \item \textbf{跨模态相似度差异与语义邻近现象：}同样匹配 Row 08，文搜图 \texttt{"a panda"} 得分 0.7133，而图搜文使用库内完整 \texttt{caption + headline} 得分高达 0.8119，原因是完整句子包含成都大熊猫基地、自然栖息场景等更丰富的对齐线索，而两个词的短查询信息量更少。此外，表~\ref{tab:metrics} 中间隔最小的是 \texttt{I2T-05}（Row 10 Van Gogh 得 0.7751，次高为 Row 09 Michelangelo 得 0.6789，间隔 0.0962），因为两条新闻同属 \texttt{arts\_culture} 主题且都围绕博物馆古典艺术画作展开，反映出共享嵌入空间的语义连续性。
     \item \textbf{数值稳定性与维度防错：}由于权重中的 $\exp(\texttt{logit\_scale}) = 100.0$，放大后的对角 logits 接近 80，若直接计算 $\exp(\ell_{ij})$ 极易产生浮点精度损失甚至在更大缩放下溢出；在 \texttt{contrastive\_loss} 中先按行减去最大值 $\max_k \ell_{ik}$，即可将最大指数项稳定约束在 $e^0=1$。同时，文本塔 \texttt{text\_projection} 与图像塔 \texttt{visual.proj} 均按 $[\text{in},\text{out}]$ 存储，直接右乘而不转置，避免与普通线性层 $[\text{out},\text{in}]$ 混淆。
     \item \mywork{开发调试与效率优化：}第一，初次联调 Web 端柱状图时发现右上角图例会遮挡 Row 08（0.713 / 0.812）柱顶数值，随后将图例移至左上空白区并抬高 $y$ 轴上界余量，彻底消除遮挡；第二，全量编码 10 张图加 10 条文本在 CPU 上耗时约 4.6 秒（主要受限于精确 \texttt{math.erf} 循环版 GELU），通过 \texttt{build\_gallery.py} 预先持久化 \texttt{features.npz} 并常驻内存，Web 端每次查询只需编码 1 条输入并做 $[10,512]\times[512,1]$ 点积，响应时间从数秒降至 0.25 秒以内。
-    \item \mywork{个人工作小结：}复用并验证了 Project 1 图像编码器与多头因果注意力接口，独立补全了 \texttt{text\_encoder.py}（\texttt{TODO-07}）与 \texttt{clip.py}（\texttt{TODO-08/09}）并通过全部数值及 10/10 案例校验；进一步搭建了本地特征数据库、Matplotlib 行号分数图与 FastAPI 双向检索应用，完成了从底层算子到完整交互系统的端到端整合。
+    \item \mywork{个人工作小结：}复用并验证了 Project 1 的图像编码器与因果注意力接口，独立补全了 \texttt{text\_encoder.py}（\texttt{TODO-07}）和 \texttt{clip.py}（\texttt{TODO-08/09}），并通过全部数值与 10/10 案例校验；同时搭好了本地特征库、Matplotlib 行号分数图和 FastAPI 双向检索网页，把前期模块串成了一个可直接运行演示的小应用。
 \end{itemize}
 
 \restoregeometry
