@@ -1,0 +1,253 @@
+% ============================================================
+%  深圳大学实验报告（SZU Experiment Report Template）
+%  Produced by: Chao Fan and Kewei Ou, AI School of SZU
+% ============================================================
+
+\documentclass[a4paper,11pt]{article}
+
+% ----------------------------
+% 中文与字体支持
+% ----------------------------
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setCJKmainfont{Noto Serif CJK SC}
+\setCJKmonofont{Noto Serif CJK SC}
+
+% ----------------------------
+% 页面设置与常用宏包
+% ----------------------------
+\usepackage{geometry}
+\geometry{left=1in, right=1in, top=1in, bottom=1in}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[font=small,labelfont=bf,skip=3pt]{caption}
+\usepackage[colorlinks=true,linkcolor=blue!70!black,urlcolor=blue!70!black,citecolor=blue!70!black]{hyperref}
+
+\setlength{\parindent}{2em}
+\setlength{\parskip}{1.4pt}
+\linespread{1.06}
+\setlength{\intextsep}{5pt}
+\setlength{\textfloatsep}{5pt}
+\titlespacing*{\section}{0pt}{6pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1.5pt}
+\setlist[itemize]{nosep, leftmargin=1.5em, topsep=1.5pt}
+\setlist[enumerate]{nosep, leftmargin=1.7em, topsep=1.5pt}
+
+\definecolor{myred}{RGB}{200,28,24}
+\newcommand{\mywork}[1]{\textcolor{myred}{\textbf{#1}}}
+
+\fancyhf{}
+\fancyhead[C]{}
+\fancyhead[R]{}
+
+\begin{document}
+
+% ============================================================
+% 封面页
+% ============================================================
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    \Huge{\textbf{深 \ 圳 \ 大 \ 学 \ 实 \ 验 \ 报 \ 告}}\\[1.5cm]
+
+    {\Large\textbf{课程名称}\quad\underline{\makebox[8cm][c]{Python程序设计}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{项目名称}}
+\underline{\makebox[8cm][c]{Final Project}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{学 \quad \quad 院}}
+\underline{\makebox[8cm][c]{人工智能学院}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{专 \quad \quad 业}}
+\underline{\makebox[8cm][c]{人工智能}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{指导教师}}
+\underline{\makebox[8cm][c]{樊超}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{报 \quad 告 \quad 人}}
+\underline{\makebox[3cm][c]{胡书奇}}
+\hspace{0.5cm}
+\textbf{学号}
+\underline{\makebox[3cm][c]{2025040061}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{实验时间}}
+\underline{\makebox[8cm][c]{2026年12月19日}}}\\[0.5cm]
+{\Large
+\noindent\makebox[3.2cm][l]{\textbf{提交时间}}
+\underline{\makebox[8cm][c]{2026年12月19日}}}\\[1.5cm]
+
+    \vfill
+    \Large{\textbf{教务处制}}
+\end{titlepage}
+
+\newgeometry{left=0.72in, right=0.72in, top=0.58in, bottom=0.58in}
+
+% ============================================================
+% 正文部分（严格控制在 3 页以内）
+% ============================================================
+
+\section{Objectives}
+
+本次 Final Project 综合运用本学期课程所学内容，在纯 NumPy（CPU）环境下\mywork{完成 OpenCLIP ViT-B/32 图文双塔编码、余弦相似度匹配、对称对比损失计算，并整合本地图文特征库、Matplotlib 分数柱状图与 FastAPI 网页应用，实现完整的文搜图与图搜文双向检索系统}。项目使用课程提供的配对微调权重 \texttt{openclip.npz}，图像与文本均映射至同一 512 维单位向量空间，使跨模态相似度可直接以向量点积度量。
+
+\noindent\textbf{GitHub 代码仓库：}\href{https://github.com/bookie11/szu-python-final-project}{https://github.com/bookie11/szu-python-final-project}（包含完整源码、前端页面、\texttt{README.md} 与运行截图；大体积权重 \texttt{openclip.npz} 与 \texttt{data.csv} 按要求未上传）。
+
+\section{Overview}
+
+系统整体结构与张量数据流如图~\ref{fig:overview} 所示。图中蓝灰色模块为课程包提供的预处理（\texttt{PreprocessImage}、\texttt{PreprocessText}）、数值辅助函数（\texttt{helpers.py}）、完整权重及校验脚本；\mywork{红色模块为本人复用或编写实现的全部核心工作}，横跨四个环节：
+\begin{enumerate}
+    \item \mywork{双塔编码器（Project 1 复用 + Project 4 新增）}：复用 Project 1 完成的 \texttt{image\_encoder.py}（12 层、宽 768、12 头）编码图像 $[B,3,224,224]\!\to\![B,512]$，并在 \texttt{text\_encoder.py} 中实现 12 层因果文本编码器（宽 512、8 头，\texttt{TODO-07}）编码文本 $[B,77]\!\to\![B,512]$；
+    \item \mywork{跨模态匹配与目标函数（\texttt{clip.py}）}：实现归一化特征相似度矩阵 \texttt{similarity}（\texttt{TODO-08}）以及双向对称交叉熵损失 \texttt{contrastive\_loss}（\texttt{TODO-09}）；
+    \item \mywork{本地图文特征数据库（\texttt{build\_gallery.py}）}：预先编码 10 条本地演示图文对，按一致行序保存至 \texttt{gallery/records.json} 与 \texttt{gallery/features.npz}（图像与文本特征均为 $[10,512]$），查询时无需重复编码候选库；
+    \item \mywork{分数可视化与 Web 检索端（\texttt{score\_chart.py} + \texttt{web\_app.py} + \texttt{web/index.html}）}：沿用 Project 2 的 Matplotlib 绘图方式按数据库行号 \texttt{01--10} 绘制匹配分数柱状图并标红最高项；通过 FastAPI + Uvicorn 提供文搜图、上传图片搜文及 Top-$K$ 卡片展示。
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figs/system_overview.png}
+    \caption{多模态图文双向检索系统整体架构与张量维度流。\mywork{红色框为本人实现与复用的核心模块}，蓝灰色框为已有脚手架与权重。}
+    \label{fig:overview}
+\end{figure}
+
+\section{Implementations}
+
+\subsection{核心模型与张量维度流（\texttt{image\_encoder.py}、\texttt{text\_encoder.py}、\texttt{clip.py}）}
+
+\begin{itemize}
+    \item \mywork{复用 Project 1 图像编码器（TODO-01 $\sim$ TODO-06）}：将前期通过全阶段检查的 \texttt{image\_encoder.py} 直接迁入本项目并与 \texttt{helpers.py} 配合使用。由于原实现中 \texttt{MultiHeadAttention.split\_heads} 动态读取 \texttt{self.heads} 与 \texttt{self.head\_dim}，且 \texttt{TransformerBlock.\_\_call\_\_} 已预留 \texttt{causal} 布尔参数，无需修改一行代码即可直接被 8 头因果文本塔复用。图像分支维度流为：$[B,3,224,224]\!\xrightarrow{\text{patchify}}\![B,49,3072]\!\xrightarrow{\text{embed}}\![B,50,768]\!\xrightarrow{12\times\text{Block}}\![B,50,768]\!\xrightarrow{\text{CLS}+\text{proj}}\![B,512]$。
+    \item \mywork{因果文本编码与 EOT 池化（TODO-07，\texttt{text\_encoder.py}）}：词元序列 $[B,77]$ 经词嵌入与位置编码得到 $[B,77,512]$ 后，依次通过 12 层 \texttt{TransformerBlock(x, causal=True)}，利用上三角 $-10^9$ 掩码屏蔽未来位置（与实际权重一致，不使用 padding mask）。经过 \texttt{post\_norm} 后，通过基础循环定位每个样本中首个 \texttt{EOT=49407} 的下标，切片堆叠为 $[B,512]$，再右乘 $[512,512]$ 的 \texttt{text\_projection}（存储布局已为 $[\text{in},\text{out}]$，\textbf{不转置}），最后做 L2 归一化。
+    \item \mywork{相似度矩阵与对称对比损失（TODO-08 \& TODO-09，\texttt{clip.py}）}：\texttt{similarity} 计算单位向量点积 $S = I T^\top \in \mathbb{R}^{N\times M}$。\texttt{contrastive\_loss} 先求配对批次相似度 $[B,B]$，乘以逆温度系数 $s = \exp(\texttt{logit\_scale})$ 得 $\text{logits} = s \cdot S$；随后对 $\text{logits}$（图搜文）与 $\text{logits}^\top$（文搜图）分别做行最大值平移 $z_{ij} = \ell_{ij} - \max_k \ell_{ik}$，按式~\eqref{eq:clip-loss} 计算双方向平均交叉熵并返回 Python 标量：
+    \begin{equation}\label{eq:clip-loss}
+        \mathcal{L}_{\text{CLIP}} = \frac{1}{2}\left(\mathcal{L}_{I\to T} + \mathcal{L}_{T\to I}\right), \quad
+        \mathcal{L}_{\text{dir}} = \frac{1}{B}\sum_{i=0}^{B-1}\left[\log\Big(\sum_{j=0}^{B-1} e^{z_{ij}}\Big) - z_{ii}\right].
+    \end{equation}
+\end{itemize}
+
+\subsection{本地数据库、分数柱状图与 FastAPI 检索应用}
+
+\begin{itemize}
+    \item \mywork{图文特征库（\texttt{build\_gallery.py}）}：对 10 条演示图文对分别调用 \texttt{encode\_image} 与 \texttt{encode\_text}，将元数据（行号、图片路径、完整 \texttt{caption}+\texttt{headline}、原文链接）写入 \texttt{gallery/records.json}，将对应的 \texttt{float32} 特征矩阵（各 $[10,512]$）按同行序写入 \texttt{gallery/features.npz}。
+    \item \mywork{行号分数柱状图（\texttt{score\_chart.py}）}：接收全部 10 行的余弦相似度向量，按固定行号 \texttt{01--10} 绘图；Top-1 标红、其余 Top-$K$ 标蓝、未入选标浅灰，柱顶标注 3 位小数，最终编码为 Base64 PNG 返回前端实时显示。
+    \item \mywork{Web 检索服务（\texttt{web\_app.py} + \texttt{web/index.html}）}：服务启动时一次性将模型与特征库常驻内存，对外提供 \texttt{POST /api/search/text}（文搜图）、\texttt{POST /api/search/image}（上传本地图片图搜文，推理后立即清理临时文件）、\texttt{POST /api/search/image/demo}（一键调用库内演示图）以及 \texttt{POST /api/shutdown}（停止服务）。前端提供双模式切换、快速示例标签、拖拽上传、Top-$K$ 下拉选择、柱状图与排序卡片网格。
+\end{itemize}
+
+\section{Results}
+
+\subsection{数值对齐校验与 10/10 案例测试}
+
+运行 \texttt{python3 -B test.py --check} 全部通过。图像与文本特征均与独立教师 FP32 参考在规定容差（$\text{atol}=5\times 10^{-5},\ \text{rtol}=5\times 10^{-4}$）内吻合，对称 CLIP 损失为 $1.292194\times 10^{-5}$（$\texttt{logit\_scale}=4.605170$，$\exp(\texttt{logit\_scale})=100.0$），10 个精选检索案例（5 组文搜图、5 组图搜文）均排第 1，定量结果见表~\ref{tab:metrics}。
+
+\begin{table}[H]
+    \centering
+    \caption{核心数值对齐误差与 10 组精选案例检索结果统计（\texttt{test.py --check} 全部 \mywork{PASS}）}
+    \label{tab:metrics}
+    \footnotesize
+    \setlength{\tabcolsep}{4.8pt}
+    \begin{tabular}{@{}llccllcc@{}}
+        \toprule
+        \multicolumn{4}{c}{\textbf{(a) 特征参考对齐与损失校验}} & \multicolumn{4}{c}{\textbf{(b) 10 组检索案例 Top-1 / Top-2 余弦相似度}} \\
+        \cmidrule(r){1-4} \cmidrule(l){5-8}
+        \textbf{检查项目} & \textbf{形状} & \textbf{最大 / 平均误差} & \textbf{状态} & \textbf{案例编号} & \textbf{正确行（主题）} & \textbf{Top-1 / Top-2} & \textbf{间隔} \\
+        \midrule
+        BPE Tokens & $(10,77)$ & \texttt{0.000e+00}（全等） & PASS & \texttt{T2I-01 / 02} & Row 01 / Row 02 & \texttt{0.7769 / 0.6603} ;\ \texttt{0.7938 / 0.6070} & 0.117 / 0.187 \\
+        \mywork{图像特征} & $(10,512)$ & \mywork{\texttt{2.757e-07} / \texttt{4.140e-08}} & \mywork{PASS} & \texttt{T2I-03 / 04} & Row 03 / Row 04 & \texttt{0.7799 / 0.5833} ;\ \texttt{0.7432 / 0.6370} & 0.197 / 0.106 \\
+        \mywork{文本特征} & $(10,512)$ & \mywork{\texttt{1.937e-07} / \texttt{3.663e-08}} & \mywork{PASS} & \texttt{T2I-05 / I2T-01} & Row 05 / Row 06 & \texttt{0.7797 / 0.5764} ;\ \texttt{0.7936 / 0.5552} & 0.203 / 0.238 \\
+        向量模长 & $(10,)$ & $[1.000000, 1.000000]$ & PASS & \texttt{I2T-02 / 03} & Row 07 / Row 08 & \texttt{0.7899 / 0.6070} ;\ \texttt{0.8119 / 0.5867} & 0.183 / 0.225 \\
+        \mywork{对比损失} & scalar & \mywork{\texttt{1.292194e-05}} & \mywork{PASS} & \texttt{I2T-04 / 05} & Row 09 / Row 10 & \texttt{0.7778 / 0.6239} ;\ \texttt{0.7751 / 0.6789} & 0.154 / 0.096 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{双向检索分数柱状图与 Web 端实测}
+
+对照课程示例分别执行文搜图（\texttt{"a panda"}）与图搜文（Photo 08 熊猫图），全库 10 行的分数分布如图~\ref{fig:scores} 所示：文搜图排名前三为 Row 08 Panda（\textbf{0.713}）、Row 05 Birds（0.552）、Row 07 Vintage Car（0.542）；图搜文排名前三为 Row 08（\textbf{0.812}）、Row 02 Ice Cream（0.587）、Row 10 Van Gogh（0.582），与课件参考数值完全吻合。本地启动 \texttt{web\_app.py} 后在浏览器中实测两种模式的完整交互如图~\ref{fig:web} 所示，单次查询推理与绘图总耗时仅约 \textbf{0.23--0.25 秒}。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figs/score_charts_comparison.png}
+    \caption{全库 10 行余弦相似度柱状图对比。（a）文搜图 \texttt{"a panda"} 命中 Row 08（0.713）；（b）图搜文上传 Photo 08 命中 Row 08 完整描述（0.812）。}
+    \label{fig:scores}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figs/web_demo_combined.png}
+    \caption{本地 FastAPI 网页端双向检索实测截图（\texttt{http://127.0.0.1:8765}）。左：文搜图 \texttt{"a panda"}（0.23 s）；右：图搜文 Photo 08（0.24 s），页面同步展示 Matplotlib 分数柱状图与 Top-3 卡片。}
+    \label{fig:web}
+\end{figure}
+
+\section{Discussion}
+
+\begin{itemize}
+    \item \textbf{跨模态相似度差异与语义邻近现象：}同样匹配 Row 08，文搜图 \texttt{"a panda"} 得分 0.7133，而图搜文使用库内完整 \texttt{caption + headline} 得分高达 0.8119，原因是完整句子包含成都大熊猫基地、自然栖息场景等更丰富的对齐线索，而两个词的短查询信息量更少。此外，表~\ref{tab:metrics} 中间隔最小的是 \texttt{I2T-05}（Row 10 Van Gogh 得 0.7751，次高为 Row 09 Michelangelo 得 0.6789，间隔 0.0962），因为两条新闻同属 \texttt{arts\_culture} 主题且都围绕博物馆古典艺术画作展开，反映出共享嵌入空间的语义连续性。
+    \item \textbf{数值稳定性与维度防错：}由于权重中的 $\exp(\texttt{logit\_scale}) = 100.0$，放大后的对角 logits 接近 80，若直接计算 $\exp(\ell_{ij})$ 极易产生浮点精度损失甚至在更大缩放下溢出；在 \texttt{contrastive\_loss} 中先按行减去最大值 $\max_k \ell_{ik}$，即可将最大指数项稳定约束在 $e^0=1$。同时，文本塔 \texttt{text\_projection} 与图像塔 \texttt{visual.proj} 均按 $[\text{in},\text{out}]$ 存储，直接右乘而不转置，避免与普通线性层 $[\text{out},\text{in}]$ 混淆。
+    \item \mywork{开发调试与效率优化：}第一，初次联调 Web 端柱状图时发现右上角图例会遮挡 Row 08（0.713 / 0.812）柱顶数值，随后将图例移至左上空白区并抬高 $y$ 轴上界余量，彻底消除遮挡；第二，全量编码 10 张图加 10 条文本在 CPU 上耗时约 4.6 秒（主要受限于精确 \texttt{math.erf} 循环版 GELU），通过 \texttt{build\_gallery.py} 预先持久化 \texttt{features.npz} 并常驻内存，Web 端每次查询只需编码 1 条输入并做 $[10,512]\times[512,1]$ 点积，响应时间从数秒降至 0.25 秒以内。
+    \item \mywork{个人工作小结：}复用并验证了 Project 1 图像编码器与多头因果注意力接口，独立补全了 \texttt{text\_encoder.py}（\texttt{TODO-07}）与 \texttt{clip.py}（\texttt{TODO-08/09}）并通过全部数值及 10/10 案例校验；进一步搭建了本地特征数据库、Matplotlib 行号分数图与 FastAPI 双向检索应用，完成了从底层算子到完整交互系统的端到端整合。
+\end{itemize}
+
+\restoregeometry
+
+% ============================================================
+% 批阅与成绩评定页
+% ============================================================
+
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[thick]
+    ($(current page.north west)+(2cm,-3cm)$)
+    rectangle
+    ($(current page.south east)+(-2cm,3.5cm)$);
+\end{tikzpicture}
+
+\vspace{1cm}
+
+\noindent \textbf{指导教师批阅意见：}
+\vspace{6cm}
+\hfill
+
+\vspace{1cm}
+
+\noindent \textbf{成绩评定：}
+\vspace{2cm}
+\hfill
+
+\vspace{1cm}
+
+\noindent
+\hfill
+\textbf{指导教师签字：}\quad\quad\quad\quad\quad\\[0.5cm]
+
+\hfill
+\textbf{年}\quad\quad
+\textbf{月}\quad\quad
+\textbf{日}\quad
+
+\vspace{1cm}
+
+\noindent \textbf{备注：}
+
+\begin{tikzpicture}[remember picture, overlay]
+  \node[
+    anchor=north west,
+    inner sep=0pt,
+    text width=\dimexpr\paperwidth-4cm\relax
+  ] at ($(current page.south west)+(2cm,3.1cm)$) {
+    \begin{minipage}{\dimexpr\paperwidth-4cm\relax}
+      \small
+      \noindent
+      \textbf{注：}\;1、报告内的项目或内容设置，可根据实际情况加以调整和补充。\\[0.2cm]
+      \phantom{\textbf{注：}\;}2、教师批改学生实验报告时间应在学生提交实验报告时间后 10 日内。
+    \end{minipage}
+  };
+\end{tikzpicture}
+
+\end{document}
